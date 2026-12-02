@@ -198,6 +198,11 @@ class ExportableQueryMixin:
             qs = default_resolve(None, info, **kwargs)
             qs = qs.filter(**filter_kwargs)
             qs = cls.__append_custom_filters(custom_filters, qs)
+            # Exports consume values_list below, so eager joins are neither
+            # needed nor safe here. A resolver's GraphQL optimization can
+            # otherwise carry a relation that is not valid for the export
+            # queryset (for example, ``individual`` on a household query).
+            qs = qs.select_related(None)
             export_file = ExportableQueryModel.create_csv_export(
                 qs,
                 export_fields,
