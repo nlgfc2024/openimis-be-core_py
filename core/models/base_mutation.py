@@ -2,6 +2,7 @@ from django.core.files.base import ContentFile
 from django.db.models import DO_NOTHING, DateTimeField
 import uuid
 from pandas import DataFrame
+from io import BytesIO
 from datetime import datetime as py_datetime
 from . import UUIDModel, ExtendableModel
 from .versioned_model import models
@@ -58,7 +59,12 @@ class ExportableQueryModel(models.Model):
             column_names.get(column) or column for column in content.columns
         ]
         filename = f"{uuid.uuid4()}.{file_format}"
-        content = ContentFile(content.to_csv(), filename)
+        if file_format == ExportableQueryModel.FileFormat.XLSX:
+            output = BytesIO()
+            content.to_excel(output, index=False)
+            content = ContentFile(output.getvalue(), filename)
+        else:
+            content = ContentFile(content.to_csv(), filename)
         export = ExportableQueryModel(
             name=filename,
             model=qs.model.__name__,

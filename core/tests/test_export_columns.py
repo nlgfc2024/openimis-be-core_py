@@ -9,7 +9,9 @@ from django.db import models
 from django.test import SimpleTestCase
 from graphene_django import DjangoObjectType
 from graphene_django.registry import Registry
+from openpyxl import Workbook
 
+from core.excel import add_list_validation, create_options_sheet, format_protected_worksheet
 from core.gql.export_mixin import ExportableQueryMixin
 from core.models import ExportableQueryModel
 
@@ -142,3 +144,40 @@ class ExportColumnTests(SimpleTestCase):
         self.assertEqual(result, 'export.csv')
         self.assertEqual(create.call_args.args[1], ['name', 'parent__name', 'json_ext__national_id'])
         self.assertEqual(create.call_args.args[2], info.context.user)
+
+
+class ProtectedWorkbookHelperTests(SimpleTestCase):
+    def test_formats_editable_column_and_allows_filter_sort_and_resize(self):
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.append(["Context", "Answer"])
+        worksheet.append(["Household 1", ""])
+        worksheet.append(["Household 2", ""])
+        options_formula = create_options_sheet(
+            workbook,
+            "Options",
+            ["Yes", "No"],
+            header="Answer",
+        )
+        add_list_validation(
+            worksheet,
+            column_index=2,
+            formula=options_formula,
+            max_row=worksheet.max_row,
+        )
+
+        format_protected_worksheet(worksheet, editable_column_indices={2})
+
+        self.assertTrue(worksheet["A2"].protection.locked)
+        self.assertFalse(worksheet["B2"].protection.locked)
+        self.assertEqual(worksheet.freeze_panes, "A2")
+        self.assertEqual(worksheet.auto_filter.ref, "A1:B3")
+        self.assertTrue(worksheet.protection.sheet)
+        self.assertFalse(worksheet.protection.autoFilter)
+        self.assertFalse(worksheet.protection.sort)
+        self.assertFalse(worksheet.protection.formatColumns)
+        self.assertEqual(len(worksheet.data_validations.dataValidation), 1)
+        self.assertEqual(
+            worksheet.data_validations.dataValidation[0].formula1,
+            "'Options'!$A$2:$A$3",
+        )
