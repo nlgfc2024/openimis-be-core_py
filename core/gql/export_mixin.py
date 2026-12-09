@@ -149,6 +149,10 @@ class ExportableQueryMixin:
         return cls.export_patches.get(field_type)
 
     @classmethod
+    def prepare_export(cls, field_name, queryset, fields, info):
+        return fields, cls.get_patches_for_field(field_name)
+
+    @classmethod
     def __init_subclass_with_meta__(cls, **meta_options):
         cls._setup_exportable_fields(**meta_options)
         return super(ExportableQueryMixin, cls).__init_subclass_with_meta__(
@@ -203,13 +207,15 @@ class ExportableQueryMixin:
             # otherwise carry a relation that is not valid for the export
             # queryset (for example, ``individual`` on a household query).
             qs = qs.select_related(None)
+            export_fields, patches = cls.prepare_export(field_name, qs, export_fields, info)
             export_file = ExportableQueryModel.create_csv_export(
                 qs,
                 export_fields,
                 info.context.user,
                 column_names=fields_mapping,
-                patches=cls.get_patches_for_field(field_name),
+                patches=patches,
                 file_format=file_format,
+                include_index=getattr(cls, "export_include_index", True),
             )
 
             return export_file.name

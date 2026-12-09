@@ -45,7 +45,7 @@ class ExportableQueryModel(models.Model):
 
     @staticmethod
     def create_csv_export(
-        qs, values, user, column_names=None, patches=None, file_format="csv"
+        qs, values, user, column_names=None, patches=None, file_format="csv", include_index=True
     ):
         if patches is None:
             patches = []
@@ -64,7 +64,7 @@ class ExportableQueryModel(models.Model):
             content.to_excel(output, index=False)
             content = ContentFile(output.getvalue(), filename)
         else:
-            content = ContentFile(content.to_csv(), filename)
+            content = ContentFile(content.to_csv(index=include_index), filename)
         export = ExportableQueryModel(
             name=filename,
             model=qs.model.__name__,
