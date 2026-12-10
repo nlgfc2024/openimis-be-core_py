@@ -383,6 +383,10 @@ class DispatchTest(TestCase):
         )
 
 
+@mock.patch.dict(
+    "core.async_job_visibility._async_job_visibility_filters",
+    clear=True,
+)
 class AsyncJobGQLTypeTest(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -438,6 +442,39 @@ class AsyncJobGQLTypeTest(TestCase):
     def test_right_900102_sees_all(self):
         self.assertFalse(self.viewer.is_superuser)
         self.assertEqual(self._scoped(self.viewer).count(), 2)
+
+    def test_visibility_hook_cannot_expand_core_ownership_scope(self):
+        from core.async_job_visibility import (
+            register_async_job_visibility_filter,
+            unregister_async_job_visibility_filter,
+        )
+
+        uid = "core.tests.async_job_visibility.cannot_expand"
+        register_async_job_visibility_filter(
+            lambda _queryset, _info: AsyncJob.objects.all(),
+            dispatch_uid=uid,
+        )
+        self.addCleanup(unregister_async_job_visibility_filter, uid)
+
+        scoped = self._scoped(self.other)
+
+        self.assertEqual(list(scoped), [self.other_job])
+
+    def test_duplicate_visibility_registration_runs_once(self):
+        from core.async_job_visibility import (
+            register_async_job_visibility_filter,
+            unregister_async_job_visibility_filter,
+        )
+
+        callback = mock.Mock(side_effect=lambda queryset, _info: queryset)
+        uid = "core.tests.async_job_visibility.deduplicated"
+        register_async_job_visibility_filter(callback, dispatch_uid=uid)
+        register_async_job_visibility_filter(callback, dispatch_uid=uid)
+        self.addCleanup(unregister_async_job_visibility_filter, uid)
+
+        self._scoped(self.other)
+
+        callback.assert_called_once()
 
     def test_query_field_registered_with_uuid_scalar(self):
         from openIMIS.schema import schema as global_schema

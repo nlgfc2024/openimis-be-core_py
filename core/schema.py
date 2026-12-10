@@ -741,14 +741,19 @@ class AsyncJobGQLType(DjangoObjectType):
 
     @classmethod
     def get_queryset(cls, queryset, info):
+        from core.async_job_visibility import (
+            apply_async_job_visibility_filters,
+        )
+
         user = info.context.user
         if user.is_anonymous:
             return queryset.none()
-        if user.is_superuser or user.has_perms(
-            CoreConfig.gql_query_async_jobs_perms
+        if not (
+            user.is_superuser
+            or user.has_perms(CoreConfig.gql_query_async_jobs_perms)
         ):
-            return queryset
-        return queryset.filter(user=user)
+            queryset = queryset.filter(user=user)
+        return apply_async_job_visibility_filters(queryset, info)
 
 
 class CancelAsyncJobMutation(OpenIMISMutation):
